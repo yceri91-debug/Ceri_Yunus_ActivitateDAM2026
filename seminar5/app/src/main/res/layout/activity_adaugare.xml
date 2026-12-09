@@ -20,7 +20,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="@string/pret"
-        android:inputType="numberDecimal" />
+        android:inputType="text"
+        android:digits="0123456789.," />
 
     <Button android:id="@+id/BTN_salveaza"
         android:layout_width="match_parent"

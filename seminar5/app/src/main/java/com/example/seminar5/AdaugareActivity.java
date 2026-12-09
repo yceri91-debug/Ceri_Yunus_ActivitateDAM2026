@@ -20,36 +20,46 @@ public class AdaugareActivity extends AppCompatActivity {
         EditText etPret = findViewById(R.id.ET_pret);
         Button btnSalveaza = findViewById(R.id.BTN_salveaza);
 
-        Ceas ceasDeEditat = (Ceas) getIntent().getSerializableExtra("ceas");
-        int pozitie = getIntent().getIntExtra("pozitie", -1);
+        CeasDAO dao = AppDatabase.getInstance(this).ceasDao();
 
-        if (ceasDeEditat != null) {
-            etMarca.setText(ceasDeEditat.getMarca());
-            etCuloare.setText(ceasDeEditat.getCuloare());
-            etPret.setText(String.valueOf(ceasDeEditat.getPret()));
+
+        Ceas existent = getIntent().getParcelableExtra("ceas");
+        if (existent != null) {
+            etMarca.setText(existent.getMarca());
+            etCuloare.setText(existent.getCuloare());
+            etPret.setText(String.valueOf(existent.getPret()));
+            btnSalveaza.setText("Modifică");
         }
 
         btnSalveaza.setOnClickListener(v -> {
             String marca = etMarca.getText().toString().trim();
             String culoare = etCuloare.getText().toString().trim();
-            String pretText = etPret.getText().toString().trim();
+            String pretText = etPret.getText().toString().trim().replace(',', '.');
 
             if (marca.isEmpty() || culoare.isEmpty() || pretText.isEmpty()) {
                 Toast.makeText(this, "Completează toate câmpurile", Toast.LENGTH_SHORT).show();
                 return;
             }
 
-            Ceas ceas = new Ceas(marca, culoare, Float.parseFloat(pretText));
+            float pret = Float.parseFloat(pretText);
+
+            Ceas rezultatCeas;
+            if (existent != null) {
+                existent.setMarca(marca);
+                existent.setCuloare(culoare);
+                existent.setPret(pret);
+                dao.updateCeas(existent);                       // modificare in baza de date
+                rezultatCeas = existent;
+            } else {
+                rezultatCeas = new Ceas(marca, culoare, pret);
+                long idNou = dao.insertCeas(rezultatCeas);      // inserare in baza de date
+                rezultatCeas.setId((int) idNou);
+            }
 
             Intent rezultat = new Intent();
-            rezultat.putExtra("ceas", ceas);
-            if (pozitie != -1) {
-                rezultat.putExtra("pozitie", pozitie);
-            }
+            rezultat.putExtra("ceas", rezultatCeas);
             setResult(RESULT_OK, rezultat);
             finish();
-
-            int test = 0;
         });
     }
 }

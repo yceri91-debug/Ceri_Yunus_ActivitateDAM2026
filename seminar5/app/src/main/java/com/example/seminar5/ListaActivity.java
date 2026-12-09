@@ -2,70 +2,111 @@ package com.example.seminar5;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.ArrayAdapter;
+import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public class ListaActivity extends AppCompatActivity {
 
-    private ArrayList<Ceas> lista;
-    private ArrayAdapter<Ceas> adapter;
+    private final ArrayList<Ceas> lista = new ArrayList<>();
+    private CeasAdapter adapter;
+    private CeasDAO dao;
+    private int pozitieEditata = -1;
+
 
     private final ActivityResultLauncher<Intent> editareLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == RESULT_OK && result.getData() != null) {
-                    Ceas ceasModificat = (Ceas) result.getData().getSerializableExtra("ceas");
-                    int pozitie = result.getData().getIntExtra("pozitie", -1);
-                    if (ceasModificat != null && pozitie != -1 && pozitie < lista.size()) {
-                        lista.set(pozitie, ceasModificat);
+                if (result.getResultCode() == RESULT_OK && result.getData() != null
+                        && pozitieEditata >= 0) {
+                    Ceas modificat = result.getData().getParcelableExtra("ceas");
+                    if (modificat != null) {
+                        lista.set(pozitieEditata, modificat);
                         adapter.notifyDataSetChanged();
-                        trimiteListaInapoi();
                     }
                 }
+                pozitieEditata = -1;
             });
 
     @Override
-    @SuppressWarnings("unchecked")
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_lista);
 
-        lista = (ArrayList<Ceas>) getIntent().getSerializableExtra("lista");
-        if (lista == null) lista = new ArrayList<>();
+        dao = AppDatabase.getInstance(this).ceasDao();
+
+
+        lista.addAll(dao.getAll());
 
         ListView listView = findViewById(R.id.LV_ceasuri);
-
-        adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, lista);
+        adapter = new CeasAdapter(lista, this, R.layout.item_ceas);
         listView.setAdapter(adapter);
+
 
         listView.setOnItemClickListener((parent, view, position, id) -> {
             Ceas ceas = lista.get(position);
-            Intent intent = new Intent(this, AdaugareActivity.class);
-            intent.putExtra("ceas", ceas);
-            intent.putExtra("pozitie", position);
-            editareLauncher.launch(intent);
+
+            EditText etPretNou = new EditText(this);
+            etPretNou.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+            etPretNou.setText(String.valueOf(ceas.getPret()));
+
+            new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("Modifica prețul pentru " + ceas.getMarca())
+                    .setView(etPretNou)
+                    .setPositiveButton("Salvează", (dialog, which) -> {
+                        String text = etPretNou.getText().toString().trim().replace(',', '.');
+                        if (text.isEmpty()) return;
+                        ceas.setPret(Float.parseFloat(text));
+                        dao.updateCeas(ceas);
+                        adapter.notifyDataSetChanged();
+                        Toast.makeText(this, "Preț modificat", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Anulează", null)
+                    .show();
         });
 
+
         listView.setOnItemLongClickListener((parent, view, position, id) -> {
+            dao.deleteCeas(lista.get(position));
             lista.remove(position);
             adapter.notifyDataSetChanged();
-            trimiteListaInapoi();
             return true;
         });
 
-        trimiteListaInapoi();
+        EditText etMarca = findViewById(R.id.ET_marca_cautata);
+
+        findViewById(R.id.BTN_toate).setOnClickListener(v -> reincarca(dao.getAll()));
+
+        findViewById(R.id.BTN_cauta_marca).setOnClickListener(v -> {
+            String marca = etMarca.getText().toString().trim();
+            if (marca.isEmpty()) {
+                Toast.makeText(this, "Scrie o marcă", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            reincarca(dao.getByMarca(marca));
+        });
+
+        findViewById(R.id.BTN_scumpe).setOnClickListener(v -> reincarca(dao.getScumpe(500f)));
+
+        findViewById(R.id.BTN_numar).setOnClickListener(v ->
+                Toast.makeText(this, "În bază: " + dao.count() + " ceasuri",
+                        Toast.LENGTH_SHORT).show());
+
+        findViewById(R.id.BTN_sterge_tot).setOnClickListener(v -> {
+            dao.deleteAll();
+            reincarca(new ArrayList<>());
+        });
     }
 
-    private void trimiteListaInapoi() {
-        Intent rezultat = new Intent();
-        rezultat.putExtra("lista", lista);
-        setResult(RESULT_OK, rezultat);
-
-        int test = 0;
+    private void reincarca(List<Ceas> noua) {
+        lista.clear();
+        lista.addAll(noua);
+        adapter.notifyDataSetChanged();
     }
 }
